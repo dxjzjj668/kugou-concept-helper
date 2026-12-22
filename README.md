@@ -143,3 +143,9 @@ app2/            完整 APK：模块 + Compose 界面 + 音频处理
 | FFmpegKit | LGPL-3.0 | 音频转码 |
 
 详见 `app2/THIRD_PARTY_NOTICES.md`。
+
+---
+
+## 许可证
+
+[MIT](LICENSE)。第三方组件（music-decode、qmc-decoder、unlock-music、XZ、FFmpegKit）遵循各自许可，详见 `app2/THIRD_PARTY_NOTICES.md`。
