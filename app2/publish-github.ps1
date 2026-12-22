@@ -1,20 +1,23 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$Token,
-    [string]$RepoName = 'kugou-concept-helper',
-    [string]$Description = '酷狗概念版助手 - LSPosed 模块：自动签到、音质锁定、本地音频解密与格式转换',
+
     [string]$Owner = 'dxjzjj668',
+    [string]$RepoName = 'kugou-concept-helper',
+    [string]$Description = 'Kugou Concept Music Helper - LSPosed module: auto sign-in, quality lock, local audio decryption',
+    [string]$Tag = '',
     [switch]$Private
 )
 
 # Publishes this repository to GitHub.
 #
-# A fine-grained PAT needs, for the target account:
-#   Administration: Read and write   (to create the repository)
-#   Contents:       Read and write   (to push)
-# A classic PAT needs the "repo" scope.
+# Requirements for the token:
+#   classic PAT   -> "repo" scope
+#   fine-grained  -> Administration: Read and write, Contents: Read and write
 #
-# The token is used only for this run and is never written to disk.
+# The token is used inline for the push URL and never written to git config.
+# All console output is ASCII so the script runs correctly regardless of the
+# system code page.
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -26,34 +29,50 @@ $headers = @{
     'X-GitHub-Api-Version' = '2022-11-28'
 }
 
-Write-Output "== 1/5 校验令牌 =="
-try {
-    $me = Invoke-RestMethod -Uri 'https://api.github.com/user' -Headers $headers -TimeoutSec 30
-} catch {
-    throw "令牌无效或网络不可达: $($_.Exception.Message)"
+function Invoke-GitHubApi {
+    param(
+        [Parameter(Mandatory = $true)][string]$Uri,
+        [string]$Method = 'Get',
+        $Body
+    )
+    $args = @{ Uri = $Uri; Headers = $headers; Method = $Method; TimeoutSec = 60 }
+    if ($Body) {
+        $args.Body = ($Body | ConvertTo-Json -Compress)
+        $args.ContentType = 'application/json'
+    }
+    Invoke-RestMethod @args
 }
-Write-Output "   登录身份: $($me.login)"
-if ($me.login -ne $Owner) {
-    Write-Warning "令牌属于 $($me.login)，但目标 Owner 是 $Owner；将按 Owner 继续。"
+
+Write-Output '[1/5] Verifying token'
+try {
+    $me = Invoke-GitHubApi -Uri 'https://api.github.com/user'
+} catch {
+    $msg = $_.Exception.Message
+    if ($_.ErrorDetails.Message) { $msg = $_.ErrorDetails.Message }
+    throw "Token rejected or network unreachable: $msg"
+}
+Write-Output "      signed in as $($me.login)"
+if ($Owner -ne $me.login) {
+    Write-Output "      note: token belongs to $($me.login), using that account"
     $Owner = $me.login
 }
 
-Write-Output "== 2/5 检查仓库是否已存在 =="
-$exists = $false
+Write-Output '[2/5] Checking repository'
+$exists = $true
 try {
-    $null = Invoke-RestMethod -Uri "https://api.github.com/repos/$Owner/$RepoName" -Headers $headers -TimeoutSec 30
-    $exists = $true
-    Write-Output "   仓库已存在，直接推送"
+    Invoke-GitHubApi -Uri "https://api.github.com/repos/$Owner/$RepoName" | Out-Null
+    Write-Output '      repository already exists'
 } catch {
     $code = $_.Exception.Response.StatusCode.value__
     if ($code -eq 404) {
-        Write-Output "   仓库不存在，准备创建"
+        $exists = $false
+        Write-Output '      repository missing, will create'
     } else {
-        throw "检查仓库失败 (HTTP $code): $($_.Exception.Message)"
+        throw "Cannot inspect repository (HTTP $code): $($_.Exception.Message)"
     }
 }
 
-Write-Output "== 3/5 创建仓库 =="
+Write-Output '[3/5] Creating repository'
 if (-not $exists) {
     $body = @{
         name        = $RepoName
@@ -62,61 +81,65 @@ if (-not $exists) {
         has_issues  = $true
         has_wiki    = $false
         auto_init   = $false
-    } | ConvertTo-Json -Compress
-
+    }
     try {
-        $repo = Invoke-RestMethod -Uri 'https://api.github.com/user/repos' -Headers $headers `
-            -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 60
-        Write-Output "   已创建: $($repo.html_url)"
+        $repo = Invoke-GitHubApi -Uri 'https://api.github.com/user/repos' -Method Post -Body $body
+        Write-Output "      created $($repo.html_url)"
     } catch {
-        $detail = ''
-        if ($_.ErrorDetails.Message) { $detail = $_.ErrorDetails.Message }
-        throw "创建仓库失败: $($_.Exception.Message) $detail"
+        $msg = $_.Exception.Message
+        if ($_.ErrorDetails.Message) { $msg = $_.ErrorDetails.Message }
+        throw "Create failed: $msg"
     }
 }
 
-Write-Output "== 4/5 配置远端并推送 =="
 Push-Location $RepoRoot
 try {
+    Write-Output '[4/5] Pushing branch'
     $remoteUrl = "https://github.com/$Owner/$RepoName.git"
     $existing = git remote 2>$null
     if ($existing -contains 'origin') {
-        git remote set-url origin $remoteUrl
+        git remote set-url origin $remoteUrl 2>&1 | Out-Null
     } else {
-        git remote add origin $remoteUrl
+        git remote add origin $remoteUrl 2>&1 | Out-Null
     }
-    Write-Output "   origin -> $remoteUrl"
+    Write-Output "      origin -> $remoteUrl"
 
-    # Push over HTTPS with the token supplied inline; it never lands in config.
-    $pushUrl = "https://x-access-token:$Token@github.com/$Owner/$RepoName.git"
     $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-    & git push $pushUrl $branch 2>&1 | ForEach-Object { Write-Output "   $_" }
-    if ($LASTEXITCODE -ne 0) {
-        throw "推送失败 (exit $LASTEXITCODE)"
-    }
-    Write-Output "   已推送分支 $branch"
-} finally {
-    Pop-Location
-}
-
-Write-Output "== 5/5 打标签 =="
-Push-Location $RepoRoot
-try {
-    $tag = 'v2.3.1'
-    $hasTag = (git tag -l $tag) -eq $tag
-    if (-not $hasTag) {
-        git tag -a $tag -m "酷狗概念版助手 $tag" 2>&1 | Out-Null
-    }
     $pushUrl = "https://x-access-token:$Token@github.com/$Owner/$RepoName.git"
-    & git push $pushUrl $tag 2>&1 | ForEach-Object { Write-Output "   $_" }
-    if ($LASTEXITCODE -eq 0) {
-        Write-Output "   已推送标签 $tag"
+    git push $pushUrl $branch 2>&1 | ForEach-Object { Write-Output "      $_" }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Push of branch '$branch' failed with exit code $LASTEXITCODE"
+    }
+    Write-Output "      pushed $branch"
+
+    Write-Output '[5/5] Pushing tag'
+    if (-not $Tag) {
+        $gradleFile = Join-Path $PSScriptRoot 'app\build.gradle.kts'
+        if (Test-Path $gradleFile) {
+            $text = Get-Content $gradleFile -Raw -Encoding UTF8
+            if ($text -match 'versionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
+                $Tag = "v$($Matches[1])"
+            }
+        }
+    }
+    if (-not $Tag) {
+        Write-Output '      no tag requested, skipping'
     } else {
-        Write-Warning "标签推送失败，可稍后手动推送"
+        $hasTag = (git tag -l $Tag) -eq $Tag
+        if (-not $hasTag) {
+            git tag -a $Tag -m "Release $Tag" 2>&1 | Out-Null
+        }
+        git push $pushUrl $Tag 2>&1 | ForEach-Object { Write-Output "      $_" }
+        if ($LASTEXITCODE -eq 0) {
+            Write-Output "      pushed tag $Tag"
+        } else {
+            Write-Warning "Tag push failed; run 'git push origin $Tag' manually"
+        }
     }
 } finally {
     Pop-Location
 }
 
-Write-Output ""
-Write-Output "完成: https://github.com/$Owner/$RepoName"
+Write-Output ''
+Write-Output "Done: https://github.com/$Owner/$RepoName"
+Write-Output 'Remember to revoke the token afterwards: https://github.com/settings/tokens'
