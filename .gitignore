@@ -39,3 +39,7 @@ Thumbs.db
 .idea/
 *.iml
 .vscode/
+
+# 构建日志
+_build_*.txt
+app2/_build_*.txt
