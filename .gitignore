@@ -1,0 +1,41 @@
+# 构建产物
+app2/app/build/
+app2/build/
+app2/.gradle/
+app2/dist/
+releases/
+*.apk
+*.aab
+*.idsig
+
+# 工具链（体积大，不入库）
+tools/
+
+# 签名密钥 — 绝对不要提交
+**/.signing/
+*.jks
+*.keystore
+*.p12
+
+# 本地配置
+local.properties
+app2/local.properties
+gradle.properties
+
+# 抓取/反编译的中间产物
+tools/_dex/
+tools/_hits/
+tools/_*.txt
+app2/e2e/work/
+app2/e2e/*.class
+
+# 第三方参考源码（仅本地分析用）
+refs/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+*.iml
+.vscode/
