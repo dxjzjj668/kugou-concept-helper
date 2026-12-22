@@ -148,4 +148,12 @@ app2/            完整 APK：模块 + Compose 界面 + 音频处理
 
 ## 许可证
 
-[MIT](LICENSE)。第三方组件（music-decode、qmc-decoder、unlock-music、XZ、FFmpegKit）遵循各自许可，详见 `app2/THIRD_PARTY_NOTICES.md`。
+本项目使用 [PolyForm Noncommercial 1.0.0](LICENSE) —— **仅限非商业用途**。
+
+- 可以：个人使用、学习研究、自己改、分享给别人（非商业）
+- 不可以：任何商业用途（打包卖、公司内部商业项目、付费服务等）
+- 分发时必须保留 LICENSE 里的 `Required Notice` 那行
+
+> 如果你需要商业授权，可以开 issue 联系作者。
+
+第三方组件遵循各自许可（MIT / BSD-3 / 0BSD / LGPL-3.0），详见 `app2/THIRD_PARTY_NOTICES.md`。
