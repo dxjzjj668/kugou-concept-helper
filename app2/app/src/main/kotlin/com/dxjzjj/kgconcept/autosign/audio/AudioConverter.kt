@@ -65,10 +65,10 @@ object AudioConverter {
         var suggestion: String? = null
         val decodedExtension: String = try {
             val isVprOrKgm = format == ProtectedFormat.KGM || format == ProtectedFormat.VPR
-            // KGM/VPR need the 78 MiB mask; expand it before the long read so a
-            // failure surfaces as a clear message instead of a partial file.
+            // KGM/VPR need the 73 MiB public key stream; expand it up front so a
+            // missing asset fails before any output file is created.
             if (isVprOrKgm) {
-                KgmDecryptor.mask(context)
+                KgmDecryptor.keyStream(context)
             }
             var extension = "bin"
             context.contentResolver.openInputStream(source.uri).use { input ->
