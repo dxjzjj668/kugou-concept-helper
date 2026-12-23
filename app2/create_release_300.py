@@ -33,21 +33,42 @@ BODY = """\
 
 正式版只有两个：2.4.0 和 3.0.0。中间 2.5 – 2.9 是开发过程中连续迭代的构建，改动全部并入这一版。
 
-## 改用 Miuix 设计体系
+## Miuix 用得更深了
 
-这是这一版最大的变化，也是下面所有界面改动的底子。
+Miuix **不是 3.0 才引入的**——2.0.0 起界面就是 Miuix（当时是 0.9.0）。
+3.0 做的是把它从「用了几个基础控件」推到「整套设计体系」，并升到 0.9.5-rc06。
 
-2.4.0 用的是安卓原生 Material 组件，配色、圆角、开关、列表行、滑块全是系统那一套，和手机本身的系统界面割裂感很明显。
+2.4.0 只用了 9 个控件：`Card`、`Text`、`Button`、`ButtonDefaults`、`Scaffold`、
+`SmallTopAppBar`、`SwitchPreference`、`ArrowPreference`、`MiuixTheme`。
 
-3.0 整个界面换成 [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix)（小米 HyperOS 的 Compose 组件库）：
+3.0 新增：
 
-- **视觉语言统一**：卡片圆角、开关样式、列表行内边距、标题层级全部按 HyperOS 规范
-- **配色跟随系统**：支持浅色 / 深色 / 跟随系统，可从壁纸或自定义颜色生成整套配色
-- **控件成套**：`SwitchPreference`、`ArrowPreference`、`RadioButtonPreference`、`SliderPreference`、`TextField`、`ColorPicker`、`Card` 全部来自 Miuix
-- **字体层级**：用 Miuix 的 `textStyles` 替代硬编码字号
-- **触感与动效**：开关、滑杆、按压反馈都带 Miuix 自带的弹簧和触感参数
+| 控件 | 用在哪 |
+| --- | --- |
+| `InputField` | 转换页搜索框 |
+| `LinearProgressIndicator` | 转换进度条 |
+| `Checkbox` | 文件多选 |
+| `ColorPicker` + `ColorSpace` | 自定义主题色取色（OKLCH 三滑杆 + alpha） |
+| `FloatingNavigationBar` | 底部导航 |
 
-> 3.0 需要 `miuix-ui` 0.9.5-rc06，编译目标是 API 37.2，比之前高。只影响构建，不影响运行（minSdk 仍是 26）。
+还多了三个库：
+
+- `miuix-blur`：`layerBackdrop` / `drawBackdrop` 把页面内容存进图层，底栏实时采样做模糊
+- `miuix-material`：`EdgeStroke` / `EdgeLightSource`，画液态玻璃的边缘高光
+- `miuix-glass`：把前两个串起来的玻璃管线
+
+液态玻璃不是自己画个半透明色块，而是用这套库对底下的真实内容做 `RenderEffect` 采样 + 透镜折射。
+
+主题控制也从静态升到动态：2.4.0 只能整个 `MiuixTheme` 包一层，深浅色跟系统；
+3.0 加了 `ThemeController` + `ColorSchemeMode` + 独立深浅色调色板，才能运行时换模式、换种子色。
+
+> 编译目标从 API 37 提到 37.2。只影响构建，minSdk 仍是 26。
+
+## 导航从两个按钮变成真正的底栏
+
+2.4.0 的「导航」其实是两个并排的 `Button`，点一下切换，连图标都没有。
+3.0 换成 `FloatingNavigationBar`：自绘图标 + 文字、跟随主题色的高亮胶囊、
+可悬浮成胶囊或占满横带、可叠模糊或液态玻璃。
 
 ## 卡片式切页
 
@@ -68,15 +89,12 @@ BODY = """\
 
 ## 外观进一步打磨
 
-除了换设计体系，还专门修了一批"看着不对"的地方：
-
 - **状态卡片重做**：签到页顶部横幅从一行字变成带图标的整块卡片，状态色区分正常 / 暂停 / 未安装，最近结果作为第三行
 - **主题设置页**：浅色 / 深色改成两张真实渲染的**预览卡片**，按当前配色画出迷你手机的样子，选中描主题色边框
 - **图标自绘**：三个 tab 图标用 `ImageVector` 手画 24×24 矢量，线条粗细和 Miuix 一致
-- **搜索框**：换成 Miuix `InputField`，带放大镜和清空按钮，展开收起有动画
-- **列表改 LazyColumn**：转换页文件列表只渲染可见行，同时缓存 `DocumentFile.name`，避免每帧走 ContentResolver
-- **底栏三种形态**：无 / 模糊 / 液态玻璃，可悬浮胶囊也可占满整条横带
-- **进度反馈**：转换时显示当前文件名和 x/y 计数
+- **搜索框**：转换页原来没有搜索，3.0 加了 Miuix `InputField`
+- **列表改 LazyColumn**：只渲染可见行，同时缓存 `DocumentFile.name`，避免每帧走 ContentResolver
+- **进度反馈**：`LinearProgressIndicator` 显示当前文件名和 x/y 计数
 - **边到边**：去掉 Scaffold 默认内边距，内容延伸到状态栏和导航栏下方，模糊和玻璃效果才有内容可采样
 
 ## 自定义主题色

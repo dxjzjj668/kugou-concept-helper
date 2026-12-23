@@ -37,8 +37,11 @@
 MP3 / M4A / FLAC / WAV 四种输出，由 FFmpeg 完成，保留标签。冷门格式（APE、WMA、AIFF 等）自动转码。
 
 ### 界面（3.0 重做）
-基于 [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix)（小米 HyperOS 的 Compose 组件库）重写，2.4.0 用的原生 Material 组件全部替换。视觉语言、控件样式、字体层级、触感反馈都跟系统设置页是同一套。
+2.0.0 起界面就用 [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix)（小米 HyperOS 的 Compose 组件库），3.0 把它从「用了几个基础控件」推到「整套设计体系」，并升到 0.9.5-rc06。
 
+- **Miuix 控件**：新增 `InputField`（搜索）、`LinearProgressIndicator`（进度）、`Checkbox`（多选）、`ColorPicker`（取色）、`FloatingNavigationBar`（底栏）
+- **Miuix 模块**：新增 `miuix-blur`（图层采样模糊）、`miuix-material`（边缘高光）、`miuix-glass`（玻璃管线）
+- **动态主题**：`ThemeController` + `ColorSchemeMode`，运行时换模式、换种子色、重建整套配色
 - **卡片式切页**：子页面以圆角卡片从右侧推入，下层左移并压暗，可从左边缘右滑返回，支持跟手拖动与速度判定
 - **三 Tab 滑动**：签到 / 转换 / 设置可左右滑动，底部高亮胶囊随手指连续移动
 - **液态玻璃底栏**：模糊 / 液态玻璃 / 悬浮胶囊三档，液态玻璃基于真实 `RenderEffect` + 透镜折射 shader
