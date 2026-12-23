@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      miuix-blur declares minSdk 31. The theme screen only enables the frosted
+      bar on API 31+, and below that the switch is locked, so the library is
+      never touched on older devices. overrideLibrary is what lets the APK
+      install on Android 8 through 11 at all.
+    -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
     <application
         android:allowBackup="false"

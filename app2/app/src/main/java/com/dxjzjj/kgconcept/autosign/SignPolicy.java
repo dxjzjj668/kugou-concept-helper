@@ -22,7 +22,7 @@ public final class SignPolicy {
     public static Result evaluate(boolean statusOk, int errorCode, String serverMessage) {
         String message = cleanMessage(serverMessage);
         if (errorCode == 131001 || errorCode == 130012) {
-            return new Result(ALREADY, "今日已领取", errorCode);
+            return new Result(ALREADY, "已领取", errorCode);
         }
         if (errorCode == 20028) {
             return new Result(ERROR, "账号风控，请在酷狗概念版中手动领取", errorCode);

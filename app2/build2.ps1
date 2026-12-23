@@ -25,7 +25,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Project 'tools\user-home')
 # ---------------------------------------------------------------------------
 $gradleFile = Join-Path $PSScriptRoot 'app\build.gradle.kts'
 $gradleText = Get-Content $gradleFile -Raw -Encoding UTF8
-if ($gradleText -notmatch 'versionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
+if ($gradleText -notmatch 'versionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?)"') {
     throw 'Cannot read versionName from app/build.gradle.kts'
 }
 $DeclaredVersion = $Matches[1]
