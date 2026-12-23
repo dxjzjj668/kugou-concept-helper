@@ -33,8 +33,10 @@
 
 解密后自动还原标题、歌手、专辑、封面，并按「歌名 - 歌手」命名。
 
+> 解密算法最后一次改动是 2.4.0（KGM）。NCM / QMC 是项目建立起原样移植的开源代码，一直没验证过真实样本，也没再改动过。
+
 ### 格式转换
-MP3 / M4A / FLAC / WAV 四种输出，由 FFmpeg 完成，保留标签。冷门格式（APE、WMA、AIFF 等）自动转码。
+MP3 / M4A / FLAC / WAV 四种输出，由 FFmpeg 完成，保留标签。冷门格式（APE、WMA、AIFF 等）自动转码。另可选「保持原样」，只解密/改扩展名，不重新编码（3.0 新增）。
 
 ### 界面（3.0 重做）
 2.0.0 起界面就用 [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix)（小米 HyperOS 的 Compose 组件库），3.0 把它从「用了几个基础控件」推到「整套设计体系」，并升到 0.9.5-rc06。
