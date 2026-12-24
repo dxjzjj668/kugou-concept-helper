@@ -25,7 +25,7 @@
 
 ## 版本演进
 
-完整改动见 [CHANGELOG.md](CHANGELOG.md)，全部构建登记见 [VERSIONS.md](VERSIONS.md)。
+完整改动见 [CHANGELOG.md](CHANGELOG.md)，全部构建登记见 [VERSIONS.md](VERSIONS.md)，实现原理与开发踩坑记录见 [docs/TECHNICAL.md](docs/TECHNICAL.md)。
 
 | 版本 | 说明 |
 | --- | --- |

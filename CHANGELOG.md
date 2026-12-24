@@ -3,7 +3,7 @@
 > 模块包名：`com.dxjzjj.kgconcept.autosign` · 作用域：`com.kugou.android.lite`（酷狗概念版 3.4.4 / 10860）
 > 所有正式版包名与签名一致，可直接覆盖安装，无需卸载旧版。
 >
-> **正式版** = 已发到 GitHub Release 的 8 个版本（1.0.0 – 3.0.0）。2.5.0 – 2.9.15 与 3.0.0-beta / beta2 为本机内测构建，改动已并入 3.0.0，不单独列条目。
+> **正式版** = 已发到 GitHub Release 的 8 个版本（1.0.0 – 3.0.0）。2.5.0 – 2.9.15 与 3.0.0-beta / beta2 为本机内测构建，改动已并入 3.0.0，不单独列条目。实现原理、验证依据与踩坑详情见 [docs/TECHNICAL.md](docs/TECHNICAL.md)。
 
 ---
 

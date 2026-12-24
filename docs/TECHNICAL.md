@@ -1,0 +1,157 @@
+# 酷狗概念助手 · 技术说明与开发记录
+
+本文档面向开发者与后续维护者，集中保留实现原理、验证依据、内测演进与踩坑记录。面向普通用户的简洁说明见 [README.md](../README.md) 与 [CHANGELOG.md](../CHANGELOG.md)。
+
+---
+
+## 1. 基础架构与契约
+
+- 模块包名：`com.dxjzjj.kgconcept.autosign`
+- 作用域：`com.kugou.android.lite`（仅适配酷狗概念版 `3.4.4` / `10860`）
+- 目标平台：`minSdk 26`；3.0.0 编译目标 `compileSdk 37.2`（JDK 21 / Gradle 9.6.0 / AGP 9.4.1）
+- 双形态打包：同一个 APK 同时是 LSPosed 模块与独立管理 App，包名与签名一致，可覆盖安装
+- 跨进程设置双通道：
+  1. `XSharedPreferences("com.dxjzjj.kgconcept.autosign", "kg_concept_settings")`
+  2. 降级通道：`ContentResolver.call(content://com.dxjzjj.kgconcept.autosign.settings, ...)`
+- 构建期契约校验：`module/verify_contract.py` 自动核对宿主原生方法、奖励 URL、Hi-Res 门闸、音质 hook 目标与 `compileOnly` Xposed API 边界
+
+---
+
+## 2. 自动签到（1.0.0 起）
+
+- 挂钩入口：`MainHook`（`Application.onCreate` / `Activity.onResume`）
+- 原生调用链：`com.kugou.android.app.businessactivity.a.b` 无参构造 + `a()Lrx/e;`（RxJava 订阅，25s 超时）
+- 去重策略：按账号 + 北京时间日期去重；不保存账号令牌，酷狗侧仅留一条无 token 日期记录（`kg_concept_auto_sign`）
+
+---
+
+## 3. Hi-Res 显示开关（2.1.0 起）
+
+- 宿主 3.4.4 内部已存在 `QUALITY_HIFI_HIGH` 档位（`com.kugou.common.entity.h`），由服务端灰度开关控制显示
+- 显示门闸：`com.kugou.framework.musicfees.a.b.a()Z`（读取配置键 `com.kugou.android.app.a.a.RO`）
+- 模块做法：开关启用时，仅通过 `afterHookedMethod` 将 `a()Z` 返回值改为 `true`
+- 边界：仅控制本地选项显示，实际码率仍由服务端按账号权益裁定
+
+---
+
+## 4. 音质锁定与自动抬起（2.3.0 起）
+
+- 宿主决策链：
+
+```java
+com.kugou.android.common.utils.e.c(Context)
+  = min(e.d(), EnvManager.getMaxListenQuality())
+```
+
+- 账号上限缓存在本地键 `10001`（按账号分存），会被服务端回包改低，导致自动降档
+- **锁定音质**：将本地上限固定为用户目标档位，使取小逻辑不再压低选择
+- **自动抬起**：播放前发现档位低于目标档时自动切到目标档
+- 边界：仅修改本地判定，不修改登录态与服务端数据；无权益时服务端仍拒绝并由宿主回退
+
+---
+
+## 5. 音频解密与转码（2.1.0 – 2.4.0 及后续）
+
+### 5.1 转码依赖
+
+- 原 `com.arthenica:ffmpeg-kit-min-gpl` 已退役（404），改用维护分支 `dev.ffmpegkit-maintained:ffmpeg-kit-audio:8.1.9`（包含 lame / libvorbis / opus / shine / soxr）
+- 输出格式：`MP3 (320k)` / `M4A (AAC 256k)` / `FLAC` / `WAV (16-bit PCM)` + `COPY`（保持原样，只解密不重编码）
+- 保留标题、歌手、专辑、封面（`-map_metadata 0`）；同名不覆盖（生成 `name (1).ext`）
+
+### 5.2 各格式真实可用性分级
+
+> 「代码存在」≠「真实可用」，按验证强度区分如下：
+
+| 格式 | 代码引入 | 真实可用 | 验证方式与依据 |
+| --- | --- | --- | --- |
+| 酷狗 `.kgm` / `.kgma` / `.vpr`（v3/v4） | 2.2.0 | **2.4.0 起可用** | 两个真实文件逐字节比对参考实现，SHA256 一致（v4 与 v3 同路径，暂无 v4 样本） |
+| 网易云 `.ncm` | 2.2.0 | **未用真实样本验证** | `app2/e2e/make_ncm.py` 自造合规假文件往返，仅证明管线连通 |
+| QQ 音乐 `.qmc*` | 2.2.0 | **未用真实样本验证** | 单测仅证明 XOR 双重应用可还原，不证明密钥与实现正确 |
+| 酷狗 `.kgg`（v5） | 无 | 不支持 | 依赖客户端本机密钥库 `KGMusicV3.db` |
+
+解密代码在 **2.4.0 之后到 3.0.0 一行未改**：
+- `KgmDecryptor.java` 最后改动：`6f2f8d3`（2.4.0）
+- `NcmDecryptor.java` / `QmcDecryptor.java` / `ProtectedFormat.java` 最后改动：`391e281`（项目初始化）
+
+### 5.3 KGM v3/v4 算法修正（2.4.0）
+
+2.2.0 – 2.3.1 使用的是 music-decode 老算法，对酷狗 3.4.4 下载的文件无效。2.3.1 只修了前 13 字节魔数识别，算法仍错。2.4.0 修正了四处根因：
+
+| 项目 | 旧实现（错） | 正确实现（2.4.0） |
+| --- | --- | --- |
+| 掩码 | 78 MB `kgm.mask`（仅前 272 字节正确） | 272 字节固定表 `MEND` |
+| 公钥流 | 无 | 独立密钥流 `kugou_key.xz`（压缩 94,664 B，解压 73 MiB） |
+| 每文件密钥 | `header[28:44]`（16 字节） | `header[0x1C:0x2C]`（16 字节 + 补 0 凑 17 字节） |
+| 算法 | 按字节流式异或 | 按 16 字节块、17 相位查表 |
+
+容器与核心变换：
+
+```text
+@0x00   13 字节稳定魔数（第 14–16 字节随版本变化，只比对前 13 字节）
+@0x10   u32 LE  头部长度 = 1024
+@0x14   u32 LE  格式版本 = 3 或 4
+@0x1C   16 字节每文件密钥（末位补 0 凑 17 字节）
+
+block  = absolute / 16
+column = absolute % 16
+phase  = block % 17
+plain  = scramble(cipher ^ ownKey[(phase*16 + column) % 17])
+       ^ scramble(pub[block] ^ MEND[(phase*16 + column) % 272])
+scramble(v) = v ^ ((v & 0x0F) << 4)
+```
+
+注意：`scramble` 本身是对合，但整体变换**不是自逆的**（双重应用 0/256 还原），存在真逆（256/256 还原）；分块解码必须传绝对偏移 `chunkStart`。
+
+真实样本端到端比对（`app2/e2e/KgmE2e.java`）：
+
+| 样本 | 输出 | 结果 |
+| --- | --- | --- |
+| 千本桜 `.kgm.flac` | `32,475,276` B FLAC（16 bit / 44.1 kHz / 4.2 分钟） | 与参考实现 SHA256 一致 |
+| 本草纲目 `.kgm.flac` | `26,118,586` B FLAC（24 bit / 44.1 kHz / 3.5 分钟） | 与参考实现 SHA256 一致 |
+
+实现参考：[music-geshizhuanhuan](https://github.com/HRuiCcc/music-geshizhuanhuan)（MIT），公钥流为 unlock-music 公开数据。
+
+---
+
+## 6. 界面架构与 2.5.0 – 3.0.0 演进细节
+
+### 6.1 Miuix 依赖演变
+
+- **2.0.0 – 2.4.0**：`miuix-ui-android:0.9.0` + `miuix-preference-android:0.9.0`（9 个控件：`Button`、`ButtonDefaults`、`Card`、`Scaffold`、`SmallTopAppBar`、`Text`、`ArrowPreference`、`SwitchPreference`、`MiuixTheme`）；页面切换为两个并排 `Button`，列表为 `Column` + `verticalScroll`。
+- **3.0.0**：升至 `0.9.5-rc06`，新增 `InputField`、`LinearProgressIndicator`、`Checkbox`、`ColorPicker`、`FloatingNavigationBar`；新增 `miuix-blur`、`miuix-material`、`miuix-glass` 与动态 `ThemeController` + `ColorSchemeMode`。
+
+### 6.2 内测版关键迭代（全部并入 3.0.0）
+
+- **2.5.0（versionCode 8）**：转换页增加进度条、每行「转这个」单首转换按钮、`Checkbox(ToggleableState)` 多选与全选/取消全选、酷狗默认下载目录提示（`/storage/emulated/0/Download/KuGouLite/Music/`），并将 `TargetFormat.COPY`（保持原样）暴露到界面。
+- **2.5.1（versionCode 9）**：增加搜索框与筛选勾选语义（全选跟随筛选，文案变为「全选筛选结果」；已勾选但被搜索过滤的曲目仍会转换，防误删）。
+- **2.5.3（versionCode 10）**：定位并修复四处卡顿根因：
+  1. `Column + verticalScroll` 全量渲染 → 改为 `LazyColumn + items(key = ...)`
+  2. `selected` 线性查找 → 改 `HashSet` 语义（`O(1)`）
+  3. 行渲染反复调 `DocumentFile.name`（ContentResolver IPC）→ 扫描时缓存到 `AudioEntry.name`
+  4. `remember(entries.toList(), query)` 每帧整表复制 → 精简重组触发
+- **2.5.4 – 2.9.12（versionCode 11 – 37）**：Miuix `InputField` 搜索框、自绘矢量图标（`ImageVector.Builder`）、`FloatingNavigationBar` 悬浮底栏、`layerBackdrop` / `drawBackdrop` 实时模糊与液态玻璃（`tools:overrideLibrary` 保持 `minSdk 26`）、拆分「设置」Tab 以及主题/音质二级页。
+- **2.9.13（versionCode 38）**：自定义主题色（`AppearanceState` / `AppearanceScreen`，OKLCH `ColorPicker` + 8 预设色，拖拽停手 180ms 才重建调色板）；同时修复 `ThemeController(keyColor = Color.Unspecified)` 误传非 `null` 导致壁纸取色在支持的机型上也失效的 bug。
+- **2.9.14（versionCode 39）**：新增 `CardPush.kt` 卡片推入式切页，三 Tab 改 `HorizontalPager`。可调参数：
+
+| 常量 | 当前值 | 作用 |
+| --- | --- | --- |
+| `CARD_CORNER` | `28 dp` | 卡片左侧两角圆角（随进度线性收到 0） |
+| `PARALLAX` | `0.20` | 下层页面左移比例 |
+| `SCRIM` | `0.24` | 下层压暗蒙层强度 |
+| `FLICK` | `1.6` | 甩动返回速度阈值 |
+| `CLOSE_BELOW` | `0.62` | 慢放关闭阈值 |
+| `BACK_START_FRACTION` | `0.24` | 左侧起手返回判定宽度（避免与滑杆/开关冲突） |
+
+- **2.9.15（versionCode 40）**：修 `HorizontalPager` 默认 `CenterVertically` 导致的半屏空白（显式 `Alignment.Top` + 页面容器 `fillMaxSize()`）。
+- **3.0.0-beta（versionCode 41）**：修快速右滑速度符号不一致、底栏在组合阶段读取 `currentPageOffsetFraction` 导致每帧重组、`remember(entries.size, query)` 导致文件数相同的文件夹不刷新、缺少 `PACKAGE_ADDED/REMOVED/REPLACED` 广播监听（`RECEIVER_NOT_EXPORTED`）、组合期调 `DocumentFile.fromTreeUri()`（移入 `LaunchedEffect` + `Dispatchers.IO`）。
+- **3.0.0-beta2（versionCode 42）**：修 beta1 手写 `Modifier.layout` 不订阅快照状态导致底栏胶囊冻结，改用官方 `Modifier.offset { }`。
+
+---
+
+## 7. 构建与发版踩坑备忘
+
+- **PowerShell 写 UTF-8 BOM 导致编译失败**：用脚本修改 `.java` / `.kt` / `.kts` 后务必先跑 `app2/fix-encoding.ps1` 清除 BOM。
+- **PowerShell 5.1 与中文**：`.ps1` 脚本内只写纯 ASCII；创建/更新 GitHub Release 的中文 JSON 载荷统一走 Python UTF-8。
+- **`git push` stderr 误判**：PowerShell 可能把 git 进度输出当成 `NativeCommandError`，判断成功与否以 `$LASTEXITCODE` 为准。
+- **版本号单源与防覆盖**：`app2/build2.ps1` 仅从 `app2/app/build.gradle.kts` 读取版本号，输出到 `releases/`，已存在版本拒绝覆盖（需显式 `-Force` 或升版本号）。
+- **发版纪律**：构建与推送 GitHub 分离，构建产物先在本机验证，确认后再对外发布。
