@@ -15,8 +15,8 @@ android {
         applicationId = "com.dxjzjj.kgconcept.autosign"
         minSdk = 26
         targetSdk = 36
-        versionCode = 47
-        versionName = "3.3.0"
+        versionCode = 48
+        versionName = "3.3.1"
     }
 
     signingConfigs {

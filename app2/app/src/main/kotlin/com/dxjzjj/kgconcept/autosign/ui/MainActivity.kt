@@ -679,7 +679,7 @@ private fun SignTab(activity: MainActivity, prefs: SharedPreferences) {
         SignState.Unavailable -> "未检测到酷狗概念版"
     }
     val heroDetail = when (heroState) {
-        SignState.Active -> "打开酷狗概念版时会自动领取当日畅听 VIP"
+        SignState.Active -> "打开酷狗概念版时会自动领取当日概念 VIP"
         SignState.Paused -> "开关关闭，签到不会执行"
         SignState.Unavailable -> "请先安装酷狗概念版 3.4.4（10860）"
     }
@@ -695,7 +695,7 @@ private fun SignTab(activity: MainActivity, prefs: SharedPreferences) {
         Card {
             SwitchPreference(
                 title = "自动签到",
-                summary = "打开酷狗概念版时自动领取当日畅听 VIP",
+                summary = "打开酷狗概念版时自动领取当日概念 VIP",
                 checked = autoEnabled,
                 onCheckedChange = { enable ->
                     autoEnabled = enable

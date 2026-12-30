@@ -121,7 +121,7 @@ fun AboutScreen(activity: MainActivity, prefs: android.content.SharedPreferences
                         color = MiuixTheme.colorScheme.onSurfaceContainerVariant)
                     Spacer(Modifier.height(10.dp))
                     AboutLine("自动签到",
-                        "打开酷狗概念版时自动领取当日畅听 VIP，同一天不会重复领。")
+                        "打开酷狗概念版时自动领取当日概念 VIP，同一天不会重复领。")
                     AboutLine("音质设置",
                         "让 3.4.4 显示新版才有的 Hi-Res 档位，并可锁定目标档、把被降低的档位自动抬回去。")
                     AboutLine("格式转换",

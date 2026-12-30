@@ -233,3 +233,47 @@ scramble(v) = v ^ ((v & 0x0F) << 4)
 后果：**3.1.0 不能覆盖安装到 3.0.0 上**，必须先卸载。以后所有版本都用这把新钥匙，别再丢。
 
 ---
+
+## 9. 3.3.0：官方切档 IPC、3.2.x 作废与全版本重签
+
+### 9.1 音质真根因（不是「没权益」）
+
+旧实现只在 `EnvManager.getMaxListenQuality()` 和 `com.kugou.android.common.utils.e.c(Context)` 的
+返回值上动手脚，改的只是 App 读到的**数字**。宿主切档另有官方入口：
+
+```text
+com.kugou.framework.service.util.PlaybackServiceUtil.setUserSelQuality(String song, int tier, boolean userSel)
+  → q() IPC → com.kugou.framework.service.c.a(String,int,boolean) → 播放服务重新拉流
+```
+
+没走这条，播放服务从未收到切档通知、仍按旧档拉流，上层却以为已是 Hi-Res → 拉流失败 →
+Toast「试听歌曲下载超时，3秒后切换到下一首歌曲」（资源 `string/a5y`，与「试听歌曲无权限下载」是两条不同提示；
+宿主错误码表里也没有「试听超时 = 无权益」这种码）。
+
+3.3.0 起**不再篡改任何返回值**：唯一 hook 是 `e.c(Context)` 的 after，只读结果，
+`decided < target` 且非重入时才在 `kg-quality-switch` 后台线程调上面那个官方接口，
+`AtomicBoolean SWITCHING` 防重入、`lastRequested` 去重，**每首单独判断，没有任何全局/持久降档状态**。
+
+### 9.2 3.2.x 全部作废
+
+- 3.2.0：播放错误看门狗 `com.kugou.framework.service.g.a(PlayErrorInfo,int,int,boolean)` + `quality_blocked` + 「已暂停强制音质」。
+- 3.2.1：`QualityLadder` 逐档降（5→3→2→1→0，跳过宿主没有的 4）+ 全局记住降到哪档（`quality_active_target` / `quality_active_for`）。
+- 两者都建立在「账号没有 Hi-Res 权益」这个误诊上，而用户实测概念版**能听 Hi-Res**（只开显示、关掉锁定/自动抬起即正常播放）。3.3.0 已把这些状态从 `QualityLock` / `SettingsStore` / `SettingsProvider` / `QualityScreen` 里删干净，**别再按「没权益」方向做修复**。
+
+### 9.3 全版本重签统一
+
+原密钥随旧工作区清理丢失、无法恢复。做法是**重签不重编**：`apksigner sign` 只改签名块，代码 / 清单 / 资源不动。
+`1.0.0`–`3.0.0` 共 8 个 APK 用新证书 `520f86b2…` 重签后删旧附件、重新上传替换，逐个复核
+versionName / versionCode / `xposedmodule` / `assets/xposed_init`（`com.dxjzjj.kgconcept.autosign.MainHook`）。
+`3.1.0` 起的新版本来就用这把新钥匙。
+
+**只有一次要卸载**：设备上装过 **2026-12-30 之前下载**的旧证书包（`95708bdf…`）时，覆盖安装必定
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE`，卸载一次即可；此后从 Releases 下载的任意版本都能互相覆盖升级。
+
+---
+
+## 10. 3.3.1：签到文案改回「概念 VIP」
+
+- 3.3.0 依据「宿主文案里只有畅听VIP」把 5 处「概念 VIP」改成了「畅听 VIP」，**这个结论是错的**：宿主 3.4.4 APK 里存在「概念版VIP」字样，当时检索漏了「版」字；而且 3.3.0 实测签到到账的就是**概念 VIP**，Toast 却写「畅听 VIP」，提示与实际不符。
+- 3.3.1 把这 5 处全部改回「概念 VIP」：`AutoSignWorker`（Xposed 日志 + Toast）、`MainActivity`（状态卡 detail + 开关 summary）、`AboutScreen`（关于页说明）。**签到逻辑一行没动**，versionCode 47 → 48。
+- 教训：文案结论要以「宿主 APK 全量字符串检索 + 实测到账」为准；做词形判断时别只搜一个后缀形态（搜「概念VIP」会漏掉「概念版VIP」）。
