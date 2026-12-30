@@ -112,7 +112,8 @@ fun QualityScreen(activity: MainActivity, prefs: android.content.SharedPreferenc
             Card {
                 SwitchPreference(
                     title = "显示 Hi-Res 音质选项",
-                    summary = "让 3.4.4 显示新版才有的 Hi-Res 档位；能否真正播放 Hi-Res 由服务端按账号权益决定",
+                    summary = "让 3.4.4 显示新版才有的 Hi-Res 档位。只是让选项出现，" +
+                        "不会改变账号能听到什么；账号没有 Hi-Res 权益时选了它只会返回试听片段",
                     checked = hiresEnabled,
                     onCheckedChange = { enable ->
                         hiresEnabled = enable
@@ -133,7 +134,8 @@ fun QualityScreen(activity: MainActivity, prefs: android.content.SharedPreferenc
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "酷狗会把「你选的档位」和「它认为账号能听的上限」取小，" +
-                            "上限被低估时就自己往下掉。",
+                            "上限被低估时就自己往下掉。下面的锁定和自动抬起会强制按目标档播放，" +
+                            "账号没有该档权益时新歌会播不出来——真出现时模块会自动停下，见页面底部。",
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceContainerVariant)
                     Spacer(Modifier.height(10.dp))
@@ -193,12 +195,12 @@ fun QualityScreen(activity: MainActivity, prefs: android.content.SharedPreferenc
                         pushQuality(qualityLock, enable, qualityTier)
                     })
             }
+
             Spacer(Modifier.height(BAR_CLEARANCE))
         }
     }
 }
 
-/** Minimal chevron pointing left. */
 @Composable
 private fun QualityBackArrow(tint: Color) {
     Canvas(modifier = Modifier.size(20.dp)) {

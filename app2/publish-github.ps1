@@ -105,12 +105,11 @@ try {
     Write-Output "      origin -> $remoteUrl"
 
     $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-    $pushUrl = "https://x-access-token:$Token@github.com/$Owner/$RepoName.git"
 
     # git writes progress to stderr, which Windows PowerShell treats as a
     # terminating error under $ErrorActionPreference = 'Stop'. Redirect it
     # through cmd so only the real exit code decides success.
-    $pushOutput = cmd /c "git push `"$pushUrl`" $branch 2>&1"
+    $pushOutput = cmd /c "git push origin $branch 2>&1"
     $pushCode = $LASTEXITCODE
     $pushOutput | ForEach-Object { Write-Output "      $_" }
     if ($pushCode -ne 0) {
@@ -135,7 +134,7 @@ try {
         if (-not $hasTag) {
             git tag -a $Tag -m "Release $Tag" 2>&1 | Out-Null
         }
-        $tagOutput = cmd /c "git push `"$pushUrl`" $Tag 2>&1"
+        $tagOutput = cmd /c "git push origin $Tag 2>&1"
         $tagCode = $LASTEXITCODE
         $tagOutput | ForEach-Object { Write-Output "      $_" }
         if ($tagCode -eq 0) {

@@ -155,3 +155,81 @@ scramble(v) = v ^ ((v & 0x0F) << 4)
 - **`git push` stderr 误判**：PowerShell 可能把 git 进度输出当成 `NativeCommandError`，判断成功与否以 `$LASTEXITCODE` 为准。
 - **版本号单源与防覆盖**：`app2/build2.ps1` 仅从 `app2/app/build.gradle.kts` 读取版本号，输出到 `releases/`，已存在版本拒绝覆盖（需显式 `-Force` 或升版本号）。
 - **发版纪律**：构建与推送 GitHub 分离，构建产物先在本机验证，确认后再对外发布。
+
+---
+
+## 8. 3.1.0：Hi-Res 选项消失的根因与修法
+
+现象：模块里 Hi-Res 开关是开的，进酷狗也能看到 Hi-Res 档；但酷狗在后台待一会儿、或手机息屏一段时间后
+再切回来，Hi-Res 选项就没了，必须回模块设置里把开关关掉再打开才恢复。
+
+### 根因（三处，互相独立，都会导致这个现象）
+
+1. **只挂了主进程**
+   `MainHook.handleLoadPackage` 原来有一句
+   `if (!TARGET.equals(param.packageName) || !TARGET.equals(param.processName)) return;`
+   第二个条件把非主进程全挡掉了。酷狗概念版是多进程的（播放器等），音质列表的构建代码
+   （`com.kugou.android.app.player.domain.d.b` 的 `b()V`）会在这些进程里跑；那里
+   `com.kugou.framework.musicfees.a.b.a()Z` 没有被 hook，回答的自然是灰度配置里的 false。
+   进程被杀后重起、或后台切到播放进程时，选项就消失了。
+
+2. **读设置失败被当成「关闭」**
+   旧 `SettingsStore.read()`：
+
+   ```java
+   Values viaPrefs = readXShared();
+   if (viaPrefs != null) return viaPrefs;
+   Values viaProvider = readProvider(context);
+   if (viaProvider != null) return viaProvider;
+   return new Values(false, false, false, "", false, false, 5);   // ← 全 false
+   ```
+
+   两条通道都失败时返回的是「Hi-Res 关闭」。而 `HiResUnlock.refresh()` 在每次 `Activity.onResume`
+   都调用，模块 App 被系统冻结（HyperOS/MIUI 的省电策略常见）、Provider 冷启动慢、或 XSharedPreferences
+   在 SELinux 语境下读不到时，就会读到这个「关闭」，把 `enabled` 永久改成 false —— 之后即使通道恢复了，
+   也要等用户手动拨一次开关才会重新读到 true。
+
+3. **挂钩只尝试一次、失败不重试**
+   `HiResUnlock.install()` 用 `INSTALLED.compareAndSet(false, true)` 做一次性守卫，且在
+   `Application.onCreate` 里只调一次。冷启动时 `com.kugou.framework.musicfees.a.b` 未必已经加载，
+   `findAndHookMethod` 抛异常后守卫已经是 true，后面永不重试。
+
+### 修法
+
+- `MainHook`：改成只按包名判断，**所有宿主进程都加载**；用 `mainProcess` 标志让
+  `AutoSignWorker` 仍然只在主进程跑（避免重复领奖）。
+- `SettingsStore`：三通道顺序改为
+  1. 活通道（XSharedPreferences → ContentProvider），
+  2. **宿主侧镜像**（上次成功读到的值写进宿主自己的 SharedPreferences，
+     宿主被杀重起也还在），
+  3. 本进程上次成功读到的值，
+  4. 只有以上全都没有（首次安装）才用默认值。
+
+  并且 `readProvider` 增加了 `containsKey("hires")` 判断：Provider 返回空 Bundle 时不再被当成
+  「读到了，全都是 false」。`read()` 签名保留，`defaults()` 只在真的什么都没有时使用。
+- `HiResUnlock` / `QualityLock`：改成 `ensureHook()` 惰性补挂 —— 每次 `onResume` 都检查一次，
+  类已加载且未挂上就挂，挂上就不再重复。用 `XposedBridge.hookMethod(declaredMethod)` 直接拿
+  `Method` 对象，避免 `findAndHookMethod` 的签名匹配问题。
+- 日志里会写明开关是在「启动」还是「刷新」时变成开/关的，方便以后排查。
+
+### 验证
+
+| 项目 | 结果 |
+| --- | --- |
+| 26 项单元测试（AudioProbe 10 / DecryptorSelfTest 7 / SignPolicy 4 / VersionCompare 5） | 全部通过 |
+| `module/verify_contract.py`（签到协议、奖励 URL、Hi-Res 门闸、音质 hook、打包边界） | 通过 |
+| `app2/e2e/verify_quality_contract.py`（4 类 6 个方法） | 通过 |
+| APK 签名 v2 / 证书 DN | `CN=KGConceptAutoSign`，见下方签名说明 |
+
+**未在真机复测**：以上全部是静态核验与单元测试；息屏 / 后台的真实场景需要装到手机上跑一遍才能确认。
+
+### 3.1.0 的签名变更
+
+原签名密钥 `module/.signing/module.jks` 随本地工作区清理一起被删（当时判定「GitHub 已有全部源码」），
+密钥本身不进仓库，因此无法恢复。原来的证书指纹是
+`95708bdfc10ff6c3af5030614ea637b4d3734cc252ceb2e501dd2bb853fff49c`，
+3.1.0 起用新证书 `520f86b222d8efa3acf3a8aa0b05ea8ab4464ff563892ac6cb0ee6ee39b5e5f0`。
+
+后果：**3.1.0 不能覆盖安装到 3.0.0 上**，必须先卸载。以后所有版本都用这把新钥匙，别再丢。
+
+---

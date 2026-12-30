@@ -10,6 +10,10 @@
     -->
     <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
+    <!-- Only used by the update check in 设置 → 关于: one GET on the public
+         GitHub releases API, read-only, no account and no token. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -22,7 +26,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="酷狗概念版 3.4.4 打开时自动领取概念 VIP；附带本地音频格式转换器" />
+            android:value="酷狗概念版 3.4.4 打开时自动领取概念 VIP；Hi-Res 档位显示、音质锁定与本地音频格式转换" />
         <meta-data
             android:name="xposedminversion"
             android:value="54" />

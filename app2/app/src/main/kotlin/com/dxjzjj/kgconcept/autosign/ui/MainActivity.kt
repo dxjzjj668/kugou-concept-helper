@@ -119,7 +119,7 @@ private const val TAB_SETTINGS = 2
 private const val TAB_COUNT = 3
 
 /** Sub-pages pushed on top of the tab stack. */
-internal enum class SubPage { None, Appearance, Quality }
+internal enum class SubPage { None, Appearance, Quality, About }
 
 /** One entry of the floating bar; the icon vectors live further down. */
 private class TabItem(val label: String, val icon: ImageVector)
@@ -222,6 +222,26 @@ private fun AppRoot(activity: MainActivity, appearance: AppearanceState) {
     // The page is parked into a layer backdrop so the bar can sample it.
     val pageBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
 
+    // Automatic update check: at most once a day, only when the user left it on.
+    // Runs off the main thread and says nothing unless there is something to do,
+    // so a normal launch is unchanged.
+    LaunchedEffect(Unit) {
+        if (!UpdateChecker.autoCheckEnabled(prefs) || !UpdateChecker.dueForAutoCheck(prefs)) {
+            return@LaunchedEffect
+        }
+        val version = UpdateChecker.installedVersion(activity)
+        if (version.isBlank()) return@LaunchedEffect
+        val outcome = UpdateChecker.check(version)
+        if (!outcome.ok) return@LaunchedEffect
+        UpdateChecker.rememberCheck(prefs, outcome.latestVersion)
+        if (outcome.hasUpdate) {
+            android.widget.Toast.makeText(
+                activity,
+                "有新版本 ${outcome.latestVersion}，可到「设置 → 关于」查看",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun openSub(page: SubPage) {
         subPage = page
         subProgress.snapTo(0f)
@@ -282,6 +302,7 @@ private fun AppRoot(activity: MainActivity, appearance: AppearanceState) {
                                 activity, prefs,
                                 onOpenAppearance = { openSub(SubPage.Appearance) },
                                 onOpenQuality = { openSub(SubPage.Quality) },
+                                onOpenAbout = { openSub(SubPage.About) },
                             )
                         }
                     }
@@ -315,6 +336,7 @@ private fun AppRoot(activity: MainActivity, appearance: AppearanceState) {
                     when (subPage) {
                         SubPage.Appearance -> AppearanceScreen(appearance) { closeSub() }
                         SubPage.Quality -> QualityScreen(activity, prefs) { closeSub() }
+                        SubPage.About -> AboutScreen(activity, prefs) { closeSub() }
                         SubPage.None -> Unit
                     }
                 }
@@ -657,7 +679,7 @@ private fun SignTab(activity: MainActivity, prefs: SharedPreferences) {
         SignState.Unavailable -> "未检测到酷狗概念版"
     }
     val heroDetail = when (heroState) {
-        SignState.Active -> "打开酷狗概念版时会自动领取当日概念 VIP"
+        SignState.Active -> "打开酷狗概念版时会自动领取当日畅听 VIP"
         SignState.Paused -> "开关关闭，签到不会执行"
         SignState.Unavailable -> "请先安装酷狗概念版 3.4.4（10860）"
     }
@@ -673,7 +695,7 @@ private fun SignTab(activity: MainActivity, prefs: SharedPreferences) {
         Card {
             SwitchPreference(
                 title = "自动签到",
-                summary = "打开酷狗概念版时自动领取当日概念 VIP",
+                summary = "打开酷狗概念版时自动领取当日畅听 VIP",
                 checked = autoEnabled,
                 onCheckedChange = { enable ->
                     autoEnabled = enable
@@ -713,7 +735,8 @@ private fun SignTab(activity: MainActivity, prefs: SharedPreferences) {
 
 @Composable
 private fun SettingsTab(activity: MainActivity, prefs: SharedPreferences,
-                       onOpenAppearance: () -> Unit, onOpenQuality: () -> Unit) {
+                       onOpenAppearance: () -> Unit, onOpenQuality: () -> Unit,
+                       onOpenAbout: () -> Unit) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Card {
             ArrowPreference(
@@ -727,6 +750,13 @@ private fun SettingsTab(activity: MainActivity, prefs: SharedPreferences,
                 title = "音质设置",
                 summary = "Hi-Res 显示、目标档位、锁定与自动抬起",
                 onClick = onOpenQuality)
+        }
+        Spacer(Modifier.height(12.dp))
+        Card {
+            ArrowPreference(
+                title = "关于",
+                summary = "这个模块做什么、检查更新、自动检查更新",
+                onClick = onOpenAbout)
         }
         Spacer(Modifier.height(12.dp))
         Spacer(Modifier.height(BAR_CLEARANCE))

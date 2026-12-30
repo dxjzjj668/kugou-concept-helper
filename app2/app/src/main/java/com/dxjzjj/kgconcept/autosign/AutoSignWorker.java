@@ -191,8 +191,8 @@ final class AutoSignWorker {
             String report = day + "  " + result.message;
             SettingsClient.report(context, report);
             if (result.kind == SignPolicy.SUCCESS) {
-                XposedBridge.log("KGConceptAutoSign: 概念 VIP 领取成功");
-                toast("自动签到：概念 VIP 领取成功");
+                XposedBridge.log("KGConceptAutoSign: 畅听 VIP 领取成功");
+                toast("自动签到：畅听 VIP 领取成功");
             } else if (result.kind == SignPolicy.ALREADY) {
                 XposedBridge.log("KGConceptAutoSign: 今日已领取");
             } else {
